@@ -656,12 +656,14 @@ async function runScan(options = {}) {
     'VS Code', 'Visual Studio', 'Eclipse', 'Gemini', 'Claude', 'GPT', 'Flash Lite', 'Flash', 'Pro',
     'MCP', 'WSL', 'SSH', 'HTTP', 'HTTPS', 'JSON', 'YAML', 'CSV', 'PDF', 'HTML', 'CSS', 'SVG',
     'PNG', 'JPG', 'GIF', 'MP3', 'MP4', 'UTF-8', 'ASCII', 'OAuth', 'SSO', 'SAML',
-    'API', 'CLI', 'IDE', 'SDK', 'URL', 'URI', 'DOM', 'SQL', 'Git', 'CEL', 'WIF'
+    'API', 'CLI', 'IDE', 'SDK', 'URL', 'URI', 'DOM', 'SQL', 'Git', 'CEL', 'WIF',
+    'http://localhost:8080', 'APP_ENV=production', 'MY_API_KEY=secret_...'
   ]);
 
   const ICON_PICKER_LABEL_SKIP = new Set([
     'Robot', 'Tree', 'Hub', 'Sliders', 'Terminal window', 'Command prompt', 'Code',
-    'Sparkles', 'Wrench', 'Shield', 'Speedometer', 'Gauge', 'Eye', 'Flask', 'Radar', 'Bot'
+    'Sparkles', 'Wrench', 'Shield', 'Speedometer', 'Gauge', 'Eye', 'Flask', 'Radar', 'Bot',
+    'Alert', 'Rocket', 'Bug', 'Idea', 'Bolt', 'Package'
   ]);
 
   const SINGLE_WORD_COLLISION_SKIP = new Set([

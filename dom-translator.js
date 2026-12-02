@@ -201,6 +201,54 @@
     {
       regex: /^When toggled on, (.+?) will use your AI credits to fulfill model requests once you're out of model quota\. (.+?) will always use your model quota first before using AI credits\.$/i,
       render: (m) => `開啟後，當您的模型配額用盡時，${m[1]} 將使用您的 AI 額度來處理模型請求。${m[2]} 會優先使用您的模型配額，之後才會扣除 AI 額度。`
+    },
+    {
+      regex: /^Choose (.+)'s Voice$/i,
+      render: (m) => `選擇 ${m[1]} 的語音`
+    },
+    {
+      regex: /^This deletes (.+?) \(([^)]+)\) from your machine\. You can't undo this\.$/i,
+      render: (m) => `這將從您的電腦永久刪除 ${m[1]}（${m[2]}），此操作無法復原。`
+    },
+    {
+      regex: /^All (.+?) will be revoked\. The plugin will ask before doing this again\.$/i,
+      render: (m) => `所有 ${m[1]} 權限皆會被撤銷。外掛下次執行此操作前將會再次詢問。`
+    },
+    {
+      regex: /^You're signing in on (.+?)\. Your sign-in stays on that machine\.$/i,
+      render: (m) => `您正在 ${m[1]} 上登入，此登入狀態僅會保留在該主機上。`
+    },
+    {
+      regex: /^Error while (.+)$/i,
+      render: (m) => `執行「${m[1]}」時發生錯誤`
+    },
+    {
+      regex: /^Send all \((\d+)\)$/i,
+      render: (m) => `全部傳送 (${m[1]})`
+    },
+    {
+      regex: /^Loading ([A-Za-z0-9 _-]+)(?:\.\.\.|…)$/i,
+      render: (m) => `正在載入 ${m[1]}...`
+    },
+    {
+      regex: /^No ([A-Za-z0-9 _-]+) found for$/i,
+      render: (m) => `找不到相符的 ${m[1]}：`
+    },
+    {
+      regex: /^Preview unavailable\s*[—-]\s*(.+)$/i,
+      render: (m) => `無法預覽 — ${m[1]}`
+    },
+    {
+      regex: /^Voice speed,\s*([0-9.]+x?)$/i,
+      render: (m) => `語音速度：${m[1]}`
+    },
+    {
+      regex: /^\+(\d+)\s+attachments?$/i,
+      render: (m) => `+${m[1]} 個附件`
+    },
+    {
+      regex: /^Low contrast ratio \(([0-9.]+:1)\)\. Text may be hard to read\.$/i,
+      render: (m) => `對比度過低（${m[1]}），文字可能不易閱讀。`
     }
   ];
 
