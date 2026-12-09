@@ -646,7 +646,7 @@ async function runScan(options = {}) {
     'Fig', 'CitC', 'Google3', 'Buganizer', 'Critique', 'ADEX', 'ADE', 'Sample GDoc',
     'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown',
     'Piper (g4)', 'Cog (GoB)', 'Default (Mendel)',
-    'Electron (Desktop)', 'Electron (Gemini App)', 'Electron (Android Desktop)',
+    'Electron (Desktop)', 'Electron (Gemini App)', 'Electron (Gemini App, Browser Enabled)', 'Electron (Android Desktop)',
     'Web (desktop)', 'Web (desktop, PWA)', 'Web (desktop, remote control)', 'Web (desktop, remote control, PWA)',
     'Web (mobile)', 'Web (mobile, PWA)', 'Web (mobile, remote control)', 'Web (mobile, remote control, PWA)',
     'Extension (Cider)', 'Extension (VS Code)', 'Extension (Antigravity IDE)', 'Extension (Visual Studio)', 'Extension (Eclipse)',
@@ -657,7 +657,8 @@ async function runScan(options = {}) {
     'MCP', 'WSL', 'SSH', 'HTTP', 'HTTPS', 'JSON', 'YAML', 'CSV', 'PDF', 'HTML', 'CSS', 'SVG',
     'PNG', 'JPG', 'GIF', 'MP3', 'MP4', 'UTF-8', 'ASCII', 'OAuth', 'SSO', 'SAML',
     'API', 'CLI', 'IDE', 'SDK', 'URL', 'URI', 'DOM', 'SQL', 'Git', 'CEL', 'WIF',
-    'http://localhost:8080', 'APP_ENV=production', 'MY_API_KEY=secret_...'
+    'http://localhost:8080', 'APP_ENV=production', 'MY_API_KEY=secret_...',
+    'Neon Banana', 'Nano Banana', 'Permanently delete your', 'Build with', 'Downloads,'
   ]);
 
   const ICON_PICKER_LABEL_SKIP = new Set([
@@ -677,7 +678,7 @@ async function runScan(options = {}) {
     'Backspace', 'Home', 'End', 'PageUp', 'PageDown', 'Main', 'Master', 'Origin', 'Head', 'Local',
     'Host', 'Port', 'Root', 'User', 'Admin', 'Guest', 'Token', 'Secret', 'Hash', 'Diff', 'Patch',
     'Line', 'Column', 'For', 'From', 'When', 'In', 'To', 'By', 'With', 'At', 'Of', 'On', 'Or',
-    'And', 'See', 'Visit', 'Press', 'Use', 'You', 'This', 'Drive', 'Card', 'Skill', 'Agent', 'Readme'
+    'And', 'See', 'Visit', 'Press', 'Use', 'You', 'This', 'The', 'Make', 'Drive', 'Card', 'Skill', 'Agent', 'Readme'
   ]);
 
   const decodeJsEscapesRaw = (raw) => {

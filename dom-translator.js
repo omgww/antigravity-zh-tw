@@ -249,6 +249,26 @@
     {
       regex: /^Low contrast ratio \(([0-9.]+:1)\)\. Text may be hard to read\.$/i,
       render: (m) => `對比度過低（${m[1]}），文字可能不易閱讀。`
+    },
+    {
+      regex: /^Controls permissions for (.+?) conversations\.$/i,
+      render: (m) => `控制 ${m[1]} 對話的權限設定。`
+    },
+    {
+      regex: /^Always open (.+?) links without asking$/i,
+      render: (m) => `總是直接開啟 ${m[1]} 連結，不再詢問`
+    },
+    {
+      regex: /^Downloads,\s*(\d+)%\s+complete$/i,
+      render: (m) => `下載中，已完成 ${m[1]}%`
+    },
+    {
+      regex: /^Make (.+?) the default (.+?) account$/i,
+      render: (m) => `將 ${m[1]} 設為預設 ${m[2]} 帳戶`
+    },
+    {
+      regex: /^Go to slide (\d+)$/i,
+      render: (m) => `前往第 ${m[1]} 張投影片`
     }
   ];
 
