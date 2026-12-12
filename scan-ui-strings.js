@@ -1302,6 +1302,7 @@ async function runScan(options = {}) {
       );
       if (autoEligibleStrings.length === 0) {
         console.log('\n[提示] 剩餘未翻譯項目皆為純英文單字，為避免全域互串已略過自動翻譯，請人工覆核。');
+        autoTranslateCompleted = true;
       } else {
         console.log(
           `\n正在透過 ${provider.label} 自動翻譯 ${autoEligibleStrings.length} 筆新增英文詞條並寫入 "auto" 分區...`

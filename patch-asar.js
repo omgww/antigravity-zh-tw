@@ -706,12 +706,13 @@ function stopAndRunWithRestart(actionFn, doneCallback, options = {}) {
 function runPostUpdate(mode = 'restart', asarPath = DEFAULT_ASAR_PATH, deps = {}) {
   const checkRunning = deps.isRunning || isAntigravityRunning;
   const launchApp = deps.launchApp || launchAppDetached;
+  const log = deps.log || appendPatchLog;
   const stopAndRestart =
     deps.stopAndRestart ||
     ((fn, cb) => stopAndRunWithRestart(fn, cb, { silent: true }));
 
   if (!fs.existsSync(asarPath)) {
-    appendPatchLog('[ERROR] 更新後自動套用失敗，找不到 app.asar：' + asarPath);
+    log('[ERROR] 更新後自動套用失敗，找不到 app.asar：' + asarPath);
     return Promise.resolve(false);
   }
 
@@ -719,7 +720,7 @@ function runPostUpdate(mode = 'restart', asarPath = DEFAULT_ASAR_PATH, deps = {}
   try {
     parsed = parseAsar(fs.readFileSync(asarPath));
   } catch (err) {
-    appendPatchLog('[ERROR] 更新後解析 app.asar 失敗：' + err.message);
+    log('[ERROR] 更新後解析 app.asar 失敗：' + err.message);
     return Promise.resolve(false);
   }
 
@@ -730,19 +731,19 @@ function runPostUpdate(mode = 'restart', asarPath = DEFAULT_ASAR_PATH, deps = {}
 
   if (checkRunning()) {
     if (mode !== 'restart') {
-      appendPatchLog('略過背景自動套用：偵測到已有執行中之 Antigravity 視窗');
+      log('略過背景自動套用：偵測到已有執行中之 Antigravity 視窗');
       return Promise.resolve(false);
     }
-    appendPatchLog(`偵測到新版 v${parsed.version} 視窗已開啟，正在重新套用繁體中文並重啟`);
+    log(`偵測到新版 v${parsed.version} 視窗已開啟，正在重新套用繁體中文並重啟`);
     return new Promise((resolve) => {
       const errorRef = { message: '' };
       stopAndRestart(
         () => applyPatch(asarPath, { silent: true, errorRef }),
         (ok) => {
           if (ok) {
-            appendPatchLog(`已完成 v${parsed.version} 更新後繁體中文套用並重啟`);
+            log(`已完成 v${parsed.version} 更新後繁體中文套用並重啟`);
           } else {
-            appendPatchLog('[ERROR] ' + (errorRef.message || '更新後重啟套用繁體中文失敗'));
+            log('[ERROR] ' + (errorRef.message || '更新後重啟套用繁體中文失敗'));
           }
           resolve(ok);
         }
@@ -753,12 +754,12 @@ function runPostUpdate(mode = 'restart', asarPath = DEFAULT_ASAR_PATH, deps = {}
   const errorRef = { message: '' };
   const ok = applyPatch(asarPath, { silent: true, errorRef });
   if (ok) {
-    appendPatchLog(`已於背景完成 v${parsed.version} 更新後繁體中文套用 (mode=${mode})`);
+    log(`已於背景完成 v${parsed.version} 更新後繁體中文套用 (mode=${mode})`);
     if (mode === 'restart') {
       launchApp();
     }
   } else {
-    appendPatchLog('[ERROR] ' + (errorRef.message || '更新後背景套用繁體中文失敗'));
+    log('[ERROR] ' + (errorRef.message || '更新後背景套用繁體中文失敗'));
   }
   return Promise.resolve(ok);
 }

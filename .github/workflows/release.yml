@@ -19,9 +19,10 @@ jobs:
 
       - name: Validate scripts and dictionary
         run: |
-          for f in patch-asar.js hook-main.js dom-translator.js scan-ui-strings.js; do
+          for f in patch-asar.js hook-main.js dom-translator.js scan-ui-strings.js tests/basic.test.js; do
             node --check "$f"
           done
+          node --test tests/basic.test.js
           node - <<'EOF'
           const fs = require('fs');
           const { inspectDictionary } = require('./scan-ui-strings.js');

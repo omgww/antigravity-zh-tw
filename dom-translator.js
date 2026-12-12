@@ -9,11 +9,11 @@
       .replace(/(\d+)\s*hours?/gi, '$1 小時')
       .replace(/(\d+)\s*minutes?/gi, '$1 分鐘')
       .replace(/(\d+)\s*seconds?/gi, '$1 秒')
+      .replace(/<\s*1m\b/gi, '小於 1 分鐘')
       .replace(/(\d+)d\b/gi, '$1 天')
       .replace(/(\d+)h\b/gi, '$1 小時')
       .replace(/(\d+)m\b/gi, '$1 分鐘')
-      .replace(/(\d+)s\b/gi, '$1 秒')
-      .replace(/<\s*1m/gi, '小於 1 分鐘');
+      .replace(/(\d+)s\b/gi, '$1 秒');
   }
 
   const DYNAMIC_RULES = [
@@ -462,6 +462,7 @@
     if (typeof module === 'object' && module && module.exports) {
       module.exports = {
         SHORTCUT_SUFFIX_RE,
+        translateTimeUnits,
         DYNAMIC_RULES,
         ISOLATED_DATA_ATTRS,
         ISOLATED_TESTIDS,
@@ -757,14 +758,28 @@
     return null;
   }
 
-  function processTextNode(textNode) {
+  function hasTreeItemAncestor(el) {
+    let cur = el;
+    while (cur && cur.nodeType === Node.ELEMENT_NODE) {
+      if (cur.getAttribute('role') === 'treeitem') return true;
+      cur = cur.parentElement || (cur.parentNode && cur.parentNode.host) || null;
+    }
+    return false;
+  }
+
+  function processTextNode(textNode, parentAlreadyChecked = false) {
     if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return;
     const parent = textNode.parentElement;
     if (!parent) return;
     const pTag = (parent.tagName || '').toUpperCase();
     if (pTag === 'TEXTAREA' || pTag === 'INPUT') return;
     if (pTag === 'OPTION' && !parent.hasAttribute('value')) return;
-    if (isInsideActiveEditable(parent) || shouldSkipElement(parent, true)) return;
+    if (
+      isInsideActiveEditable(parent) ||
+      (parentAlreadyChecked ? hasTreeItemAncestor(parent) : shouldSkipElement(parent, true))
+    ) {
+      return;
+    }
 
     const currentVal = textNode.nodeValue || '';
     if (!currentVal.trim()) return;
@@ -801,9 +816,9 @@
     }
   }
 
-  function processElementAttributes(el) {
+  function processElementAttributes(el, skipAncestorCheck = false) {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return;
-    if (shouldSkipElement(el)) return;
+    if (!skipAncestorCheck && shouldSkipElement(el)) return;
 
     let elAttrs = attrStateMap.get(el);
     for (let i = 0; i < TRANSLATABLE_ATTRS.length; i++) {
@@ -854,7 +869,7 @@
 
     if (isElement) {
       if (shouldSkipElement(root)) return;
-      processElementAttributes(root);
+      processElementAttributes(root, true);
       if (root.shadowRoot) {
         observeRoot(root.shadowRoot);
         walkAndTranslate(root.shadowRoot);
@@ -884,9 +899,10 @@
     let current = walker.nextNode();
     while (current) {
       if (current.nodeType === Node.TEXT_NODE) {
-        processTextNode(current);
+        processTextNode(current, true);
       } else if (current.nodeType === Node.ELEMENT_NODE) {
-        processElementAttributes(current);
+        const isInputLike = current.tagName === 'INPUT' || current.tagName === 'TEXTAREA';
+        processElementAttributes(current, !isInputLike);
         if (current.shadowRoot) {
           observeRoot(current.shadowRoot);
           walkAndTranslate(current.shadowRoot);

@@ -12,7 +12,9 @@ if "%~1"=="" pause
 exit /b %EXIT_CODE%
 
 :NO_NODE
-set "APP_EXE=%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe"
+set "APP_EXE="
+if defined AGY_PATH if exist "%AGY_PATH%\Antigravity.exe" set "APP_EXE=%AGY_PATH%\Antigravity.exe"
+if not defined APP_EXE set "APP_EXE=%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe"
 if not exist "%APP_EXE%" set "APP_EXE=%ProgramFiles%\Antigravity\Antigravity.exe"
 if not exist "%APP_EXE%" (
     echo [ERROR] Node.js and Antigravity.exe not found: "%APP_EXE%"
