@@ -299,6 +299,20 @@ function unmaskAndNormalizeZhTw(translated, tokens) {
   return out.trim();
 }
 
+function extractApiErrorMessage(statusCode, rawBody) {
+  let detail = '';
+  if (rawBody && typeof rawBody === 'string') {
+    try {
+      const parsed = JSON.parse(rawBody);
+      const msg = parsed?.error?.message || parsed?.message;
+      if (typeof msg === 'string' && msg.trim()) {
+        detail = msg.trim().replace(/\s+/g, ' ').slice(0, 200);
+      }
+    } catch (_) {}
+  }
+  return detail ? `HTTP ${statusCode}: ${detail}` : `HTTP ${statusCode}`;
+}
+
 function httpsJsonRequest(url, options = {}, postBody = null) {
   return new Promise((resolve, reject) => {
     const req = https.request(url, { timeout: 7000, ...options }, (res) => {
@@ -308,7 +322,9 @@ function httpsJsonRequest(url, options = {}, postBody = null) {
       });
       res.on('end', () => {
         if (res.statusCode < 200 || res.statusCode >= 300) {
-          return reject(new Error(`HTTP ${res.statusCode}`));
+          const err = new Error(extractApiErrorMessage(res.statusCode, body));
+          err.statusCode = res.statusCode;
+          return reject(err);
         }
         try {
           resolve(JSON.parse(body));
@@ -342,10 +358,54 @@ async function translateSingleViaMyMemory(enText) {
   return unmaskAndNormalizeZhTw(rawTranslated, tokens);
 }
 
-async function translateBatchViaGemini(strings, apiKey) {
+const DEFAULT_GEMINI_MODELS = [
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest'
+];
+
+function resolveGeminiModels(envModel = process.env.GEMINI_MODEL) {
+  const custom = typeof envModel === 'string' ? envModel.trim().replace(/^models\//i, '') : '';
+  const list = custom ? [custom, ...DEFAULT_GEMINI_MODELS] : [...DEFAULT_GEMINI_MODELS];
+  return Array.from(new Set(list));
+}
+
+function parseGeminiTranslationResponse(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) {
+    throw new Error('Gemini 回應缺少文字內容');
+  }
+  const rawText = parts
+    .filter((p) => p && !p.thought && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('')
+    .trim();
+  if (!rawText) {
+    throw new Error('Gemini 回應正文為空');
+  }
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  const parsed = JSON.parse(cleaned);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Gemini 回應非預期 JSON 物件');
+  }
+  return parsed;
+}
+
+function isFatalGeminiAuthError(err) {
+  const code = err && err.statusCode;
+  if (code === 401 || code === 403) return true;
+  if (code === 400 && /api[\s_-]*key/i.test(String(err.message || ''))) return true;
+  return false;
+}
+
+async function translateBatchViaGemini(strings, apiKey, deps = {}) {
+  const requestJson = deps.requestJson || httpsJsonRequest;
   const prompt = [
-    '將以下軟體介面英文字串陣列翻譯為繁體中文，回傳純 JSON 物件（鍵為原文，值為譯文）。',
-    '保留 Antigravity、Gemini、Claude、GPT、MCP、Worktree、Swarm、Token、WSL、Git、Hook、Sidecar 等技術名詞不翻譯：',
+    '將以下軟體介面英文字串陣列翻譯為台灣繁體中文慣用語（如設定、資料夾、外掛、分頁、重設），回傳純 JSON 物件（鍵為原文，值為譯文）。',
+    `保留 ${PROTECTED_TERMS.join('、')} 等技術名詞不翻譯：`,
     JSON.stringify(strings)
   ].join('\n');
 
@@ -354,27 +414,30 @@ async function translateBatchViaGemini(strings, apiKey) {
     generationConfig: { responseMimeType: 'application/json' }
   });
 
-  const models = ['gemini-flash-latest', 'gemini-2.5-flash'];
+  const models = resolveGeminiModels(deps.envModel);
   let lastErr = null;
   for (const model of models) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     try {
-      const data = await httpsJsonRequest(
+      const data = await requestJson(
         url,
         {
           method: 'POST',
-          timeout: 30000,
+          timeout: 45000,
           headers: {
             'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(payload)
+            'Content-Length': Buffer.byteLength(payload),
+            'x-goog-api-key': apiKey
           }
         },
         payload
       );
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      return text ? JSON.parse(text) : {};
+      return parseGeminiTranslationResponse(data);
     } catch (err) {
       lastErr = err;
+      if (isFatalGeminiAuthError(err)) {
+        break;
+      }
     }
   }
   throw lastErr || new Error('Gemini API 呼叫失敗');
@@ -409,10 +472,15 @@ function maskApiKey(key) {
   return `${key.slice(0, 4)}...${key.slice(-4)}`;
 }
 
-async function validateGeminiApiKey(apiKey) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=5&key=${encodeURIComponent(apiKey)}`;
+async function validateGeminiApiKey(apiKey, deps = {}) {
+  const requestJson = deps.requestJson || httpsJsonRequest;
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=5';
   try {
-    await httpsJsonRequest(url, { method: 'GET', timeout: 8000 });
+    await requestJson(url, {
+      method: 'GET',
+      timeout: 8000,
+      headers: { 'x-goog-api-key': apiKey }
+    });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) };
@@ -443,31 +511,37 @@ function resolveTranslationProvider(mode) {
   };
 }
 
-async function translateMissingStrings(missingItems, mode = 'mymemory') {
+async function translateMissingStrings(missingItems, mode = 'mymemory', deps = {}) {
   const results = Object.create(null);
   let hadError = false;
   if (!Array.isArray(missingItems) || missingItems.length === 0) {
     return { results, hadError };
   }
 
-  const provider = resolveTranslationProvider(mode);
+  const provider = deps.provider || resolveTranslationProvider(mode);
   if (provider.type === 'none') {
     return { results, hadError: true };
   }
   if (provider.type === 'gemini') {
-    const batchSize = 40;
+    const batchSize = deps.batchSize || 30;
     for (let i = 0; i < missingItems.length; i += batchSize) {
       const chunk = missingItems.slice(i, i + batchSize);
       try {
-        const batchMap = await translateBatchViaGemini(chunk, provider.key);
+        const batchMap = await translateBatchViaGemini(chunk, provider.key, deps);
         for (const item of chunk) {
           if (batchMap[item] && typeof batchMap[item] === 'string') {
-            results[item] = unmaskAndNormalizeZhTw(batchMap[item], []);
+            const zh = unmaskAndNormalizeZhTw(batchMap[item], []);
+            if (zh && zh.toLowerCase() !== item.toLowerCase()) {
+              results[item] = zh;
+            }
           }
         }
       } catch (err) {
         hadError = true;
         console.error(`[警告] Gemini 批次翻譯失敗 (${i + 1}-${i + chunk.length}):`, err.message);
+        if (isFatalGeminiAuthError(err)) {
+          break;
+        }
       }
     }
     return { results, hadError };
@@ -1446,5 +1520,9 @@ module.exports = {
   promptAutoTranslateMenu,
   translateSingleViaMyMemory,
   translateBatchViaGemini,
-  validateGeminiApiKey
+  translateMissingStrings,
+  validateGeminiApiKey,
+  resolveGeminiModels,
+  parseGeminiTranslationResponse,
+  extractApiErrorMessage
 };

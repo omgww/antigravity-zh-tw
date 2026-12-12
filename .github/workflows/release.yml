@@ -17,37 +17,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Validate scripts and dictionary
         run: |
           for f in patch-asar.js hook-main.js dom-translator.js scan-ui-strings.js tests/basic.test.js; do
             node --check "$f"
           done
           node --test tests/basic.test.js
-          node - <<'EOF'
-          const fs = require('fs');
-          const { inspectDictionary } = require('./scan-ui-strings.js');
-
-          const cmd = fs.readFileSync('Antigravity-zhTW.cmd', 'utf8');
-          if (!cmd.includes('\r\n') || cmd.replace(/\r\n/g, '').includes('\n')) {
-            throw new Error('Antigravity-zhTW.cmd 必須維持 CRLF 換行符');
-          }
-
-          const info = inspectDictionary();
-          const meta = info.raw._meta || {};
-          if (!meta.version) throw new Error('zh-tw.json 缺少 _meta.version');
-          if (meta.auto_translate !== false) {
-            throw new Error('發佈版 zh-tw.json 的 _meta.auto_translate 必須維持 false');
-          }
-          if (meta.total_entries !== info.existingKeys.size) {
-            throw new Error(`詞條數不符: _meta=${meta.total_entries}, 實際=${info.existingKeys.size}`);
-          }
-          if (info.emptyEntries.length > 0) {
-            throw new Error(`發現空白翻譯詞條: ${info.emptyEntries.slice(0, 5).join(', ')}`);
-          }
-          if (info.duplicateConflict.length > 0) {
-            throw new Error(`發現衝突重複詞條: ${info.duplicateConflict.slice(0, 3).join('; ')}`);
-          }
-          EOF
 
       - name: Package ZIP and generate Release Notes
         env:

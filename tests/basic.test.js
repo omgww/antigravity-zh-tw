@@ -11,7 +11,15 @@ const {
   isCoveredByDictOrDynamic,
   isTemplateCoveredByDynamic
 } = require(path.join(ROOT, 'dom-translator.js'));
-const { inspectDictionary } = require(path.join(ROOT, 'scan-ui-strings.js'));
+const {
+  inspectDictionary,
+  translateBatchViaGemini,
+  translateMissingStrings,
+  validateGeminiApiKey,
+  resolveGeminiModels,
+  parseGeminiTranslationResponse,
+  extractApiErrorMessage
+} = require(path.join(ROOT, 'scan-ui-strings.js'));
 const {
   BOOTSTRAP_LINE,
   parseAsar,
@@ -186,4 +194,142 @@ test('Antigravity-zhTW.cmd 維持 CRLF 換行符並支援 AGY_PATH', () => {
   assert.ok(cmd.includes('\r\n'), 'Antigravity-zhTW.cmd 缺少 CRLF');
   assert.equal(cmd.replace(/\r\n/g, '').includes('\n'), false, 'Antigravity-zhTW.cmd 混入單獨 LF');
   assert.match(cmd, /if defined AGY_PATH/i, '無 Node.js 模式應優先檢查 AGY_PATH');
+});
+
+test('resolveGeminiModels 預設使用現代模型並支援 GEMINI_MODEL 覆寫去重', () => {
+  const defaults = resolveGeminiModels('');
+  assert.deepEqual(defaults, [
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
+    'gemini-flash-latest'
+  ]);
+  assert.equal(defaults.includes('gemini-2.5-flash'), false);
+
+  const custom = resolveGeminiModels('models/gemini-3.8-flash');
+  assert.equal(custom[0], 'gemini-3.8-flash');
+  assert.equal(custom.length, 4);
+
+  const deduped = resolveGeminiModels('gemini-flash-latest');
+  assert.deepEqual(deduped, [
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite'
+  ]);
+});
+
+test('parseGeminiTranslationResponse 過濾思考段、剝除程式碼圍欄並驗證物件型別', () => {
+  const withThoughtAndFence = {
+    candidates: [
+      {
+        content: {
+          parts: [
+            { thought: true, text: 'Let me think about the translation...' },
+            { text: '```json\n{"Save": "儲存", "Cancel": "取消"}\n```' }
+          ]
+        }
+      }
+    ]
+  };
+  assert.deepEqual(parseGeminiTranslationResponse(withThoughtAndFence), {
+    Save: '儲存',
+    Cancel: '取消'
+  });
+
+  assert.throws(
+    () => parseGeminiTranslationResponse({ candidates: [{ content: { parts: [{ text: '["Save"]' }] } }] }),
+    /非預期 JSON 物件/
+  );
+  assert.throws(
+    () => parseGeminiTranslationResponse({ candidates: [{ content: { parts: [{ thought: true, text: 'only thought' }] } }] }),
+    /正文為空/
+  );
+});
+
+test('extractApiErrorMessage 擷取 Google API 錯誤訊息並容錯非 JSON 回應', () => {
+  const jsonBody = JSON.stringify({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } });
+  assert.equal(
+    extractApiErrorMessage(400, jsonBody),
+    'HTTP 400: API key not valid. Please pass a valid API key.'
+  );
+  assert.equal(extractApiErrorMessage(502, '<html>Bad Gateway</html>'), 'HTTP 502');
+});
+
+test('translateBatchViaGemini 與 validateGeminiApiKey 使用標頭傳遞金鑰並正確分流備援', async () => {
+  const calls = [];
+  const res = await translateBatchViaGemini(['Save'], 'demo-secret-key', {
+    envModel: '',
+    requestJson: async (url, options) => {
+      calls.push({ url, headers: options.headers });
+      if (calls.length === 1) {
+        const err = new Error('HTTP 429: Quota exceeded');
+        err.statusCode = 429;
+        throw err;
+      }
+      return {
+        candidates: [{ content: { parts: [{ text: '{"Save": "儲存"}' }] } }]
+      };
+    }
+  });
+  assert.deepEqual(res, { Save: '儲存' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url.includes('key='), false);
+  assert.equal(calls[0].headers['x-goog-api-key'], 'demo-secret-key');
+  assert.ok(calls[0].url.includes('gemini-flash-lite-latest'));
+  assert.ok(calls[1].url.includes('gemini-3.5-flash-lite'));
+
+  let authAttempts = 0;
+  await assert.rejects(
+    () =>
+      translateBatchViaGemini(['Save'], 'bad-key', {
+        envModel: '',
+        requestJson: async () => {
+          authAttempts++;
+          const err = new Error('HTTP 403: Forbidden');
+          err.statusCode = 403;
+          throw err;
+        }
+      }),
+    /HTTP 403/
+  );
+  assert.equal(authAttempts, 1, '收到 403 權限錯誤應立即中止，不應浪費嘗試備援模型');
+
+  let validateReq = null;
+  const check = await validateGeminiApiKey('demo-secret-key', {
+    requestJson: async (url, options) => {
+      validateReq = { url, headers: options.headers };
+      return { models: [] };
+    }
+  });
+  assert.equal(check.ok, true);
+  assert.equal(validateReq.url.includes('key='), false);
+  assert.equal(validateReq.headers['x-goog-api-key'], 'demo-secret-key');
+});
+
+test('translateMissingStrings 過濾原樣回傳並在 403 時停止後續批次', async () => {
+  const { results, hadError } = await translateMissingStrings(['Save File', 'No Change'], 'gemini', {
+    provider: { type: 'gemini', key: 'demo-key' },
+    envModel: '',
+    requestJson: async () => ({
+      candidates: [
+        { content: { parts: [{ text: '{"Save File": "儲存檔案", "No Change": "No Change"}' }] } }
+      ]
+    })
+  });
+  assert.equal(hadError, false);
+  assert.deepEqual({ ...results }, { 'Save File': '儲存檔案' });
+
+  let batchCalls = 0;
+  const authRes = await translateMissingStrings(['Item A', 'Item B', 'Item C'], 'gemini', {
+    provider: { type: 'gemini', key: 'bad-key' },
+    batchSize: 1,
+    envModel: '',
+    requestJson: async () => {
+      batchCalls++;
+      const err = new Error('HTTP 403: Forbidden');
+      err.statusCode = 403;
+      throw err;
+    }
+  });
+  assert.equal(authRes.hadError, true);
+  assert.equal(batchCalls, 1, '第 1 批遇到 403 後不應繼續發送後續批次');
 });
