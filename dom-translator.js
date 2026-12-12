@@ -269,6 +269,10 @@
     {
       regex: /^Go to slide (\d+)$/i,
       render: (m) => `前往第 ${m[1]} 張投影片`
+    },
+    {
+      regex: /^Rewind to before (.+)$/i,
+      render: (m) => `回溯至「${m[1]}」之前`
     }
   ];
 
@@ -434,7 +438,16 @@
     'ssh-connect-host-option',
     'markdown-code-block-preview',
     'plugin-detail-footer-author',
-    'plugin-detail-footer-version'
+    'plugin-detail-footer-version',
+    'credential-host-chips',
+    'chat-credential-card-hosts',
+    'workspace-trust-folder',
+    'conversation-hover-card-machine-name',
+    'ssh-host-label',
+    'ssh-config-file-name',
+    'feed-card-latest-reply',
+    'webview-prompt-message',
+    'side-question-followup-user'
   ]);
 
   const ISOLATED_ARIA_LABELS = new Set(['File Viewer', 'Virtual File Viewer']);

@@ -373,7 +373,7 @@
       return false;
     }
     const url = contents.getURL() || '';
-    return /^https:\/\/127\.0\.0\.1:\d+(\/|$)/i.test(url);
+    return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(\/|$)/i.test(url);
   }
 
   function verifyRendererHealth(contents, url, attempt = 1) {

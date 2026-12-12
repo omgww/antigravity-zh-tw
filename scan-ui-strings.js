@@ -648,8 +648,11 @@ async function runScan(options = {}) {
     'Piper (g4)', 'Cog (GoB)', 'Default (Mendel)',
     'Electron (Desktop)', 'Electron (Gemini App)', 'Electron (Gemini App, Browser Enabled)', 'Electron (Android Desktop)',
     'Web (desktop)', 'Web (desktop, PWA)', 'Web (desktop, remote control)', 'Web (desktop, remote control, PWA)',
+    'Web (desktop, remote agents, enterprise)', 'Web (desktop, remote agents, enterprise, PWA)',
     'Web (mobile)', 'Web (mobile, PWA)', 'Web (mobile, remote control)', 'Web (mobile, remote control, PWA)',
+    'Web (mobile, remote agents, enterprise)', 'Web (mobile, remote agents, enterprise, PWA)',
     'Extension (Cider)', 'Extension (VS Code)', 'Extension (Antigravity IDE)', 'Extension (Visual Studio)', 'Extension (Eclipse)',
+    'Extension (remote agents)', 'Extension (remote agents, enterprise)', 'Extension (Cider, remote agents)',
     'Google (internal)', 'All tools (*)', 'run_command or view_file', 'Browser tools (browser_.*)',
     'Best of N', 'File Explorer', 'Finder', 'Chrome', 'Safari', 'Firefox', 'Edge',
     'File Viewer', 'Virtual File Viewer', 'Command Shift A', 'Enter', 'Cmd+Enter', 'Ctrl+Enter',
@@ -751,14 +754,14 @@ async function runScan(options = {}) {
     }
   };
 
-  const settingsRegex = /isProviderSetting:![01],screen:"([^"]+)",label:"([^"]+)"/g;
+  const settingsRegex = /isProviderSetting:![01],screen:"([^"]+)",(?:label:"([^"]+)"|get\s+label\(\)\s*\{\s*return\s*"([^"]+)"\s*\})/g;
   let m;
   let firstProviderIdx = -1;
   let lastProviderIdx = -1;
   while ((m = settingsRegex.exec(mainJs)) !== null) {
     if (firstProviderIdx === -1) firstProviderIdx = m.index;
     lastProviderIdx = m.index;
-    addSettingString(m[2], m[1]);
+    addSettingString(m[2] || m[3], m[1]);
   }
 
   if (firstProviderIdx === -1) {
@@ -784,9 +787,14 @@ async function runScan(options = {}) {
   if (startSettingsIdx !== -1 && endSettingsIdx > startSettingsIdx) {
     const settingsBlock = mainJs.slice(startSettingsIdx, Math.min(mainJs.length, endSettingsIdx));
 
-    const propRe = /\b(label|description|title|subtitle|sectionTitle|emptyText|confirmLabel|cancelLabel):\s*(?:"([^"]{2,350})"|`([^`]{2,350})`)/g;
+    const propRe = /\b(label|description|title|subtitle|sectionTitle|emptyText|confirmLabel|cancelLabel):\s*(?:(?:\([^)]*\)\s*=>\s*)?"([^"]{2,350})"|`([^`]{2,350})`)/g;
     while ((m = propRe.exec(settingsBlock)) !== null) {
       addSettingString(m[2] || m[3], m[1]);
+    }
+
+    const getterSettingRe = /\bget\s+(label|description|title|subtitle|sectionTitle|emptyText|confirmLabel|cancelLabel|tooltip|header)\(\)\s*\{\s*return\s*"((?:[^"\\\n]|\\.){2,350})"\s*\}/g;
+    while ((m = getterSettingRe.exec(settingsBlock)) !== null) {
+      addSettingString(m[2], m[1]);
     }
 
     const ternRe = /\?\s*"([A-Z][^"\\\n]{1,350})"\s*:\s*(?:"([A-Z][^"\\\n]{1,350})"|[A-Za-z0-9_$]+\.createElement)/g;
@@ -821,11 +829,11 @@ async function runScan(options = {}) {
 
   const anchorIdx = mainJs.indexOf('"New Conversation"');
   if (anchorIdx !== -1) {
-    const cmdBlock = mainJs.slice(Math.max(0, anchorIdx - 2500), anchorIdx + 5500);
-    const registryCmdRegex = /([a-zA-Z0-9_]+):\s*\{\s*label:\s*"([^"]{2,60})"/g;
+    const cmdBlock = mainJs.slice(Math.max(0, anchorIdx - 4000), anchorIdx + 8000);
+    const registryCmdRegex = /(?:([a-zA-Z0-9_]+)|\["([^"]+)"\]):\s*\{\s*(?:label:\s*"((?:[^"\\\n]|\\.){2,60})"|get\s+label\(\)\s*\{\s*return\s*"((?:[^"\\\n]|\\.){2,60})"\s*\})/g;
     while ((m = registryCmdRegex.exec(cmdBlock)) !== null) {
-      const id = m[1];
-      const label = m[2].trim();
+      const id = m[1] || m[2];
+      const label = decodeJsEscapesRaw(m[3] || m[4]).trim();
       if (!seenCommands.has(label) && /^[A-Z]/.test(label)) {
         seenCommands.add(label);
         allCommands.push({ id, label });
@@ -1142,6 +1150,14 @@ async function runScan(options = {}) {
   while ((m = uiConfigMetaPropRe.exec(mainJs)) !== null) {
     addReactCandidate(decodeJsEscapesRaw(m[1]), false);
   }
+  const uiGetterPropRe =
+    /\bget\s+(?:label|title|description|tooltip|historicalTooltip|header)\(\)\s*\{\s*return\s*"((?:[^"\\\n]|\\.){2,350})"\s*\}/g;
+  while ((m = uiGetterPropRe.exec(mainJs)) !== null) {
+    const decoded = decodeJsEscapesRaw(m[1]).trim();
+    if (!ICON_PICKER_LABEL_SKIP.has(decoded)) {
+      addReactCandidate(decoded, false);
+    }
+  }
 
   const untranslatedReactUi = allReactUi.filter((s) => !hasTranslationOrBase(s));
 
@@ -1334,12 +1350,14 @@ async function runScan(options = {}) {
   const remainingMissing = allMissingStrings.length - autoTranslatedCount;
   const boundaryBroken = missingIsolationAnchors.length > 0 || overreachingRules.length > 0;
   const anchorBroken =
-    asarInfo.labels.length === 0 ||
-    allSettings.length === 0 ||
-    allCommands.length === 0 ||
-    allReactUi.length === 0;
+    asarInfo.labels.length < 5 ||
+    allSettings.length < 200 ||
+    allCommands.length < 20 ||
+    allReactUi.length < 500;
   if (anchorBroken) {
-    console.log('[警告] 掃描錨點失效（部分核心分類擷取總數為 0），目標版本前端打包結構可能已變更。');
+    console.log(
+      `[警告] 掃描錨點失效或擷取量異常偏低（選單=${asarInfo.labels.length}, 設定=${allSettings.length}, 指令=${allCommands.length}, 介面=${allReactUi.length}），目標版本前端打包結構可能已變更。`
+    );
   } else if (boundaryBroken) {
     console.log('[警告] 隔離邊界健檢未通過，請先確認上述 [邊界告警] 項目再行發版。');
   } else if (
